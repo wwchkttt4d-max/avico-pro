@@ -8,7 +8,8 @@
 <meta name="theme-color" content="#7a3b12">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <style>:root{--bg:#f6f2ea;--card:#fff;--ink:#22180f;--mute:#76685a;--line:#ece4d8;--brand:#7a3b12;--brand2:#b5651d;--sun:#f4c542;--ok:#2f7d4f;--bad:#c0392b;--r:16px;--sh:0 1px 2px rgba(60,30,0,.06),0 6px 20px rgba(60,30,0,.06)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -396,6 +397,7 @@ compte(){
   ${me.role==='admin'?`<div class="card"><h2>Ma ferme</h2><div class="g2"><div class="full"><label for="fn">Nom</label><input id="fn" value="${esc(farm?.nom)}"></div><div><label for="fl">Localité</label><input id="fl" value="${esc(farm?.lieu)}"></div><div><label for="ft">Téléphone</label><input id="ft" value="${esc(farm?.tel)}"></div></div><button class="w ghost" data-act="savefarm">Enregistrer</button></div>
   <div class="card"><h2>Exporter mes données</h2><p class="mt" style="margin-top:0">Ventes, dépenses et saisies d'élevage au format CSV (Excel).</p><div class="g2"><button class="ghost" data-csv="ventes">Ventes</button><button class="ghost" data-csv="depenses">Dépenses</button><button class="ghost full" data-csv="journal">Saisies d'élevage</button></div></div>`:''}
   <div class="card"><h2>Aide</h2><p class="mt" style="margin-top:0">Une question ? L'équipe AVICO-PRO répond sur WhatsApp.</p><a class="btn ghost w" target="_blank" rel="noopener" href="https://wa.me/2250709397896?text=${encodeURIComponent('Bonjour, j\'utilise AVICO-PRO ('+(farm?.nom||'')+') et j\'ai une question :')}">Contacter AVICO-PRO</a></div>
+  <p class="mt" style="text-align:center;margin:6px 0 12px"><a href="/confidentialite" target="_blank" rel="noopener">Confidentialité</a> · <a href="/suppression-compte" target="_blank" rel="noopener">Supprimer mon compte</a></p>
   <button class="w danger" data-act="logout">Se déconnecter</button>`;
 }
 };

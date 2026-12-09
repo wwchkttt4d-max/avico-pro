@@ -106,7 +106,7 @@ details summary{cursor:pointer}
 
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut,sendPasswordResetEmail,updateProfile} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut,sendPasswordResetEmail,updateProfile,sendEmailVerification} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,getDoc,setDoc,addDoc,updateDoc,deleteDoc,collection,onSnapshot,query,where,orderBy,limit,writeBatch,increment,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const fb=initializeApp({apiKey:"AIzaSyDTSsajA7ClPXnYBERAeTD8ZVNSgrlil-w",authDomain:"samci-avicole.firebaseapp.com",projectId:"samci-avicole",storageBucket:"samci-avicole.firebasestorage.app",messagingSenderId:"453007633274",appId:"1:453007633274:web:2c2812f95854c3c0c9c4c3"});
@@ -167,7 +167,7 @@ function renderLogin(){
   <div class="card"><h2>${authMode==='login'?'Connexion':'Créer un compte'}</h2>
   ${authMode==='signup'?'<label for="an">Ton nom</label><input id="an" autocomplete="name">':''}
   <label for="ae">E-mail</label><input id="ae" type="email" autocomplete="email" inputmode="email">
-  <label for="ap">Mot de passe ${authMode==='signup'?'(6 caractères minimum)':''}</label><input id="ap" type="password" autocomplete="${authMode==='login'?'current-password':'new-password'}">
+  <label for="ap">Mot de passe ${authMode==='signup'?'(8 caractères minimum, avec un chiffre)':''}</label><input id="ap" type="password" autocomplete="${authMode==='login'?'current-password':'new-password'}">
   <button class="w" style="margin-top:12px" data-act="${authMode}">${authMode==='login'?'Se connecter':'Créer mon compte'}</button>
   <button class="w ghost" style="margin-top:8px" data-act="swap">${authMode==='login'?'Pas encore de compte ? Créer un compte':'J\'ai déjà un compte'}</button>
   ${authMode==='login'?'<button class="w ghost" style="margin-top:8px" data-act="reset">Mot de passe oublié</button>':''}</div>
@@ -392,7 +392,7 @@ equipe(){
 },
 
 compte(){
-  return `<div class="card"><h2>Mon compte</h2><p style="margin:0">${esc(me.nom)}<br><span class="mt">${esc(U.email)} · ${ROLES[me.role]}</span></p></div>
+  return `${U.emailVerified?'':`<div class="flash">📧 Ton adresse e-mail n'est pas encore vérifiée. Clique sur le lien reçu par e-mail. <button class="ghost" style="min-height:36px;margin-top:6px" data-act="verif">Renvoyer l'e-mail</button></div>`}<div class="card"><h2>Mon compte</h2><p style="margin:0">${esc(me.nom)}<br><span class="mt">${esc(U.email)} · ${ROLES[me.role]}</span></p></div>
   ${me.role==='admin'?`<div class="card"><h2>Ma ferme</h2><div class="g2"><div class="full"><label for="fn">Nom</label><input id="fn" value="${esc(farm?.nom)}"></div><div><label for="fl">Localité</label><input id="fl" value="${esc(farm?.lieu)}"></div><div><label for="ft">Téléphone</label><input id="ft" value="${esc(farm?.tel)}"></div></div><button class="w ghost" data-act="savefarm">Enregistrer</button></div>
   <div class="card"><h2>Exporter mes données</h2><p class="mt" style="margin-top:0">Ventes, dépenses et saisies d'élevage au format CSV (Excel).</p><div class="g2"><button class="ghost" data-csv="ventes">Ventes</button><button class="ghost" data-csv="depenses">Dépenses</button><button class="ghost full" data-csv="journal">Saisies d'élevage</button></div></div>`:''}
   <div class="card"><h2>Aide</h2><p class="mt" style="margin-top:0">Une question ? L'équipe AVICO-PRO répond sur WhatsApp.</p><a class="btn ghost w" target="_blank" rel="noopener" href="https://wa.me/2250709397896?text=${encodeURIComponent('Bonjour, j\'utilise AVICO-PRO ('+(farm?.nom||'')+') et j\'ai une question :')}">Contacter AVICO-PRO</a></div>
@@ -440,10 +440,11 @@ document.addEventListener('click',async e=>{
   if(d.csv)return exportCsv(d.csv);
   switch(d.act){
     case 'login':flash='';await signInWithEmailAndPassword(auth,val('ae'),$('ap').value);return;
-    case 'signup':{const cr=await createUserWithEmailAndPassword(auth,val('ae'),$('ap').value);if(val('an'))await updateProfile(cr.user,{displayName:val('an')});return}
+    case 'signup':{const pw=$('ap').value;if(pw.length<8||!/[0-9]/.test(pw)){flash='Mot de passe trop faible : 8 caractères minimum, avec au moins un chiffre.';flashErr=true;return renderLogin()}const cr=await createUserWithEmailAndPassword(auth,val('ae'),pw);if(val('an'))await updateProfile(cr.user,{displayName:val('an')});sendEmailVerification(cr.user).catch(()=>{});return}
     case 'swap':authMode=authMode==='login'?'signup':'login';return renderLogin();
     case 'reset':{const em=val('ae');if(!em){flash='Écris ton e-mail puis clique à nouveau.';flashErr=true;return renderLogin()}await sendPasswordResetEmail(auth,em);flash='E-mail de réinitialisation envoyé.';return renderLogin()}
     case 'logout':await signOut(auth);return;
+    case 'verif':await sendEmailVerification(U);return say('E-mail de vérification envoyé à '+esc(U.email)+'.');
     case 'mkfarm':return createFarm();
     case 'close':open=null;return render();
     case 'mklot':{
@@ -481,7 +482,7 @@ document.addEventListener('click',async e=>{
     }
   }
   }catch(err){
-    const m={'auth/invalid-credential':'E-mail ou mot de passe incorrect.','auth/email-already-in-use':'Un compte existe déjà avec cet e-mail. Connecte-toi.','auth/weak-password':'Mot de passe trop court (6 caractères minimum).','auth/invalid-email':'E-mail invalide.','auth/too-many-requests':'Trop d\'essais. Réessaie dans quelques minutes.','auth/network-request-failed':'Pas de connexion internet.'}[err.code];
+    const m={'auth/invalid-credential':'E-mail ou mot de passe incorrect.','auth/email-already-in-use':'Un compte existe déjà avec cet e-mail. Connecte-toi.','auth/weak-password':'Mot de passe trop faible (8 caractères minimum, avec un chiffre).','auth/password-does-not-meet-requirements':'Mot de passe trop faible (8 caractères minimum, avec un chiffre).','auth/invalid-email':'E-mail invalide.','auth/too-many-requests':'Trop d\'essais. Réessaie dans quelques minutes.','auth/network-request-failed':'Pas de connexion internet.'}[err.code];
     if(m){flash=m;flashErr=true;U?render():renderLogin()}else fail(err);
   }finally{b.disabled=false}
 });

@@ -1,0 +1,84 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function memberDoc(f) { return /databases/$(database)/documents/farms/$(f)/members/$(request.auth.uid); }
+    function isMember(f) { return signedIn() && exists(memberDoc(f)); }
+    function role(f) { return get(memberDoc(f)).data.role; }
+    function hasRole(f, roles) { return isMember(f) && role(f) in roles; }
+    function isAdmin(f) { return hasRole(f, ['admin']); }
+    function myEmail() { return request.auth.token.email.lower(); }
+
+    // Lien utilisateur -> ferme
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && isMember(request.resource.data.farmId);
+    }
+
+    // Invitations (id = e-mail en minuscules)
+    match /invites/{email} {
+      allow read: if signedIn() && (myEmail() == email || isAdmin(resource.data.farmId));
+      allow create, update: if isAdmin(request.resource.data.farmId);
+      allow delete: if signedIn() && (myEmail() == email || isAdmin(resource.data.farmId));
+    }
+
+    match /farms/{f} {
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow read: if isMember(f);
+      allow update: if isAdmin(f) && request.resource.data.ownerUid == resource.data.ownerUid;
+      allow delete: if false;
+
+      match /members/{uid} {
+        allow read: if isMember(f);
+        // Le créateur de la ferme devient propriétaire ; un invité rejoint avec le rôle de son invitation ; l'admin gère l'équipe
+        allow create: if signedIn() && request.auth.uid == uid && (
+            (get(/databases/$(database)/documents/farms/$(f)).data.ownerUid == request.auth.uid && request.resource.data.role == 'admin')
+            || (exists(/databases/$(database)/documents/invites/$(myEmail()))
+                && get(/databases/$(database)/documents/invites/$(myEmail())).data.farmId == f
+                && get(/databases/$(database)/documents/invites/$(myEmail())).data.role == request.resource.data.role)
+          );
+        allow update, delete: if isAdmin(f) && uid != request.auth.uid;
+      }
+
+      match /lots/{id} {
+        allow read: if isMember(f);
+        allow create, delete: if isAdmin(f);
+        allow update: if isAdmin(f);
+      }
+      match /journal/{id} {
+        allow read: if isMember(f);
+        allow create: if hasRole(f, ['admin', 'ouvrier']);
+        allow update, delete: if isAdmin(f);
+      }
+      match /produits/{id} {
+        allow read: if isMember(f);
+        allow create, delete: if isAdmin(f);
+        // stock modifié par les ventes (vendeur) et les saisies d'œufs (ouvrier)
+        allow update: if isAdmin(f) || (hasRole(f, ['vendeur', 'ouvrier'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock']));
+      }
+      match /ventes/{id} {
+        allow read: if hasRole(f, ['admin', 'vendeur', 'comptable']);
+        allow create: if hasRole(f, ['admin', 'vendeur']) && request.resource.data.par == request.auth.uid;
+        allow update, delete: if isAdmin(f);
+      }
+      match /clients/{id} {
+        allow read: if hasRole(f, ['admin', 'vendeur', 'comptable']);
+        allow create, update: if hasRole(f, ['admin', 'vendeur']);
+        allow delete: if isAdmin(f);
+      }
+      match /paiements/{id} {
+        allow read: if hasRole(f, ['admin', 'vendeur', 'comptable']);
+        allow create: if hasRole(f, ['admin', 'vendeur']);
+        allow update, delete: if isAdmin(f);
+      }
+      match /depenses/{id} {
+        allow read: if hasRole(f, ['admin', 'comptable']);
+        allow create: if hasRole(f, ['admin', 'comptable']);
+        allow update, delete: if isAdmin(f);
+      }
+    }
+    // Tout le reste (anciennes collections globales comprises) est fermé
+  }
+}
